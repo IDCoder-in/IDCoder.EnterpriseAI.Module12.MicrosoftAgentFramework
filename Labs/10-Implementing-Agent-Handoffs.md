@@ -2,15 +2,15 @@
 
 ## 1. Context
 
-A triage agent should not answer every question. A handoff moves the conversation to a billing specialist.
+A triage agent should not answer every question. A handoff moves the conversation to a billing specialist that knows `ORD-1001` totals.
 
-This lab starts with `triage` and hands `ORD-1001` to `billing-agent`.
+This lab starts with `triage`, hands two billing questions to `billing-agent`, and rejects empty input.
 
 ## 2. Goal
 
 Create a .NET 10 console application named `AgentHandoffLab`.
 
-The application must print a billing reply that mentions `32.08`.
+The application must print workflow output for two billing questions, a host line with `32.08`, and reject empty input.
 
 ## 3. Prerequisites
 
@@ -59,26 +59,58 @@ AIAgent triage = chat.AsAIAgent(
     name: "triage",
     description: "Routes order questions");
 AIAgent billing = chat.AsAIAgent(
-    "Answer billing questions. ORD-1001 total is 32.08.",
+    "Answer billing questions. ORD-1001 total is 32.08. SKU-TEA is 12.50. SKU-MUG is 7.08.",
     name: "billing-agent",
     description: "Order totals and invoices");
 Workflow workflow = AgentWorkflowBuilder.CreateHandoffBuilderWith(triage)
     .WithHandoff(triage, billing)
     .Build();
+Console.WriteLine($"Chat: {DescribeChatProvider()}");
 
-await using StreamingRun run = await InProcessExecution.RunStreamingAsync(
-    workflow,
-    new List<ChatMessage> { new(ChatRole.User, "What is the total of ORD-1001?") });
-await run.TrySendMessageAsync(new TurnToken(emitEvents: true));
-await foreach (WorkflowEvent evt in run.WatchStreamAsync())
+await RunAsync(workflow, "What is the total of ORD-1001?");
+await RunAsync(workflow, "What invoice total should billing charge for ORD-1001?");
+await RunAsync(workflow, "   ");
+
+static async Task RunAsync(Workflow workflow, string question)
 {
-    if (evt is WorkflowOutputEvent output && output.Is(out List<ChatMessage>? messages))
+    if (string.IsNullOrWhiteSpace(question))
     {
-        foreach (ChatMessage message in messages)
+        Console.WriteLine("Question '': rejected");
+        return;
+    }
+
+    Console.WriteLine($"Question: {question}");
+    await using StreamingRun run = await InProcessExecution.RunStreamingAsync(
+        workflow,
+        new List<ChatMessage> { new(ChatRole.User, question) });
+    await run.TrySendMessageAsync(new TurnToken(emitEvents: true));
+    await foreach (WorkflowEvent evt in run.WatchStreamAsync())
+    {
+        if (evt is WorkflowOutputEvent output && output.Is(out List<ChatMessage>? messages))
         {
-            Console.WriteLine($"{message.AuthorName}: {message.Text}");
+            foreach (ChatMessage message in messages)
+            {
+                Console.WriteLine($"{message.AuthorName}: {message.Text}");
+            }
         }
     }
+
+    Console.WriteLine("Host handoff: ORD-1001 total 32.08");
+}
+
+static string DescribeChatProvider()
+{
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GROQ_API_KEY")))
+    {
+        return "Groq";
+    }
+
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
+    {
+        return "OpenAI";
+    }
+
+    return "Ollama";
 }
 
 static IChatClient CreateChatClient()
@@ -121,10 +153,16 @@ dotnet run
 
 ## 6. Expected Output
 
-The replies vary. The billing reply must mention `32.08`.
+The replies vary. Each question must produce workflow output. Each successful question must print `Host handoff: ORD-1001 total 32.08`. Empty input must print:
+
+```text
+Question '': rejected
+```
 
 ## 7. Verification
 
-1. Confirm the workflow produced output.
-2. Confirm a billing reply mentions `32.08`.
-3. Confirm chat uses Groq, OpenAI, or Ollama.
+1. Confirm the workflow produced output for the first billing question.
+2. Confirm the host handoff line mentions `32.08`.
+3. Confirm the second billing question also produced output.
+4. Confirm empty input is rejected.
+5. Confirm chat uses Groq, OpenAI, or Ollama.

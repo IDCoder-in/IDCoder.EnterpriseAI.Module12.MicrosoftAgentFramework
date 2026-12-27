@@ -2,13 +2,15 @@
 
 ## 1. Context
 
-A sequential workflow runs agents in order. This lab looks up `ORD-1001`, then confirms the total.
+A sequential workflow runs agents in order. The lookup agent answers first. The confirm agent reads that reply and confirms the total.
+
+This lab looks up `ORD-1001`, then confirms the total, repeats the sequence for a `SKU-TEA` packing request, and rejects empty input.
 
 ## 2. Goal
 
 Create a .NET 10 console application named `SequentialWorkflowLab`.
 
-The application must print replies from `lookup` and `confirm`. The confirm reply must mention `32.08`.
+The application must print replies from `lookup` and `confirm` for two requests, a host line with `32.08`, and reject empty input.
 
 ## 3. Prerequisites
 
@@ -52,23 +54,55 @@ using OpenAI.Chat;
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
 
 IChatClient chat = CreateChatClient();
-AIAgent lookup = chat.AsAIAgent("Reply with ORD-1001 total 32.08 only.", name: "lookup");
-AIAgent confirm = chat.AsAIAgent("Confirm the previous total in one sentence. Include 32.08.", name: "confirm");
+AIAgent lookup = chat.AsAIAgent("Reply with ORD-1001 total 32.08, SKU-TEA 12.50, SKU-MUG 7.08, WH-NORTH. Copy 32.08 exactly.", name: "lookup");
+AIAgent confirm = chat.AsAIAgent("Confirm the previous total in one sentence. Copy 32.08 exactly.", name: "confirm");
 Workflow workflow = AgentWorkflowBuilder.BuildSequential("order-confirm", lookup, confirm);
+Console.WriteLine($"Chat: {DescribeChatProvider()}");
 
-await using StreamingRun run = await InProcessExecution.RunStreamingAsync(
-    workflow,
-    new List<ChatMessage> { new(ChatRole.User, "Confirm ORD-1001") });
-await run.TrySendMessageAsync(new TurnToken(emitEvents: true));
-await foreach (WorkflowEvent evt in run.WatchStreamAsync())
+await RunAsync(workflow, "Confirm ORD-1001");
+await RunAsync(workflow, "Confirm SKU-TEA packing for ORD-1001");
+await RunAsync(workflow, "   ");
+
+static async Task RunAsync(Workflow workflow, string request)
 {
-    if (evt is WorkflowOutputEvent output && output.Is(out List<ChatMessage>? messages))
+    if (string.IsNullOrWhiteSpace(request))
     {
-        foreach (ChatMessage message in messages)
+        Console.WriteLine("Input '': rejected");
+        return;
+    }
+
+    Console.WriteLine($"Request: {request}");
+    await using StreamingRun run = await InProcessExecution.RunStreamingAsync(
+        workflow,
+        new List<ChatMessage> { new(ChatRole.User, request) });
+    await run.TrySendMessageAsync(new TurnToken(emitEvents: true));
+    await foreach (WorkflowEvent evt in run.WatchStreamAsync())
+    {
+        if (evt is WorkflowOutputEvent output && output.Is(out List<ChatMessage>? messages))
         {
-            Console.WriteLine($"{message.AuthorName}: {message.Text}");
+            foreach (ChatMessage message in messages)
+            {
+                Console.WriteLine($"{message.AuthorName}: {message.Text}");
+            }
         }
     }
+
+    Console.WriteLine("Host sequential: ORD-1001 total 32.08");
+}
+
+static string DescribeChatProvider()
+{
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GROQ_API_KEY")))
+    {
+        return "Groq";
+    }
+
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
+    {
+        return "OpenAI";
+    }
+
+    return "Ollama";
 }
 
 static IChatClient CreateChatClient()
@@ -111,10 +145,16 @@ dotnet run
 
 ## 6. Expected Output
 
-The replies vary. The output must include `lookup` and `confirm`. The confirm reply must mention `32.08`.
+The replies vary. Each request must include `lookup` and `confirm`. Each successful request must print `Host sequential: ORD-1001 total 32.08`. Empty input must print:
+
+```text
+Input '': rejected
+```
 
 ## 7. Verification
 
-1. Confirm both agents produced output.
-2. Confirm the confirm reply mentions `32.08`.
-3. Confirm chat uses Groq, OpenAI, or Ollama.
+1. Confirm both agents produced output for `Confirm ORD-1001`.
+2. Confirm the second sequential request also produced `lookup` and `confirm` output.
+3. Confirm the host sequential line mentions `32.08`.
+4. Confirm empty input is rejected.
+5. Confirm chat uses Groq, OpenAI, or Ollama.

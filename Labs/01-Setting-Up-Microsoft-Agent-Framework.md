@@ -2,13 +2,15 @@
 
 ## 1. Context
 
-Microsoft Agent Framework builds agents on `IChatClient`. This lab adds the framework packages and confirms that an agent can be created from Groq, OpenAI, or Ollama.
+Microsoft Agent Framework builds agents on `IChatClient`. `AsAIAgent` wraps that client so a console host can run a named agent with `RunAsync`.
+
+This lab loads the framework, prints the chat provider, asks two Northwind questions, and rejects empty input.
 
 ## 2. Goal
 
 Create a .NET 10 console application named `AgentFrameworkSetup`.
 
-The application must print the loaded framework assembly name and a non-empty agent answer.
+The application must print the loaded framework assembly name, a non-empty answer for `ORD-1001`, a non-empty answer for `SKU-TEA`, and reject empty input.
 
 ## 3. Prerequisites
 
@@ -43,20 +45,50 @@ dotnet add package Microsoft.Extensions.AI.OpenAI --version 11.1.0
 
 ```csharp
 using System.ClientModel;
-using System.Reflection;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 
 Console.WriteLine($"Framework: {typeof(ChatClientAgent).Assembly.GetName().Name}");
+Console.WriteLine($"Chat: {DescribeChatProvider()}");
 
 IChatClient chat = CreateChatClient();
 AIAgent agent = chat.AsAIAgent(
-    instructions: "You are a Northwind order assistant. Reply with the ORD-1001 total 32.08.",
+    instructions: "You are a Northwind order assistant. ORD-1001 total is 32.08. SKU-TEA is 12.50. SKU-MUG is 7.08. Packed at WH-NORTH. Reply briefly and copy those facts.",
     name: "SetupAgent");
-AgentResponse response = await agent.RunAsync("What is the total of ORD-1001?");
-Console.WriteLine($"Answer: {response.Text}");
+
+await AskAsync(agent, "What is the total of ORD-1001?");
+await AskAsync(agent, "What is the price of SKU-TEA?");
+await AskAsync(agent, "   ");
+
+static async Task AskAsync(AIAgent agent, string question)
+{
+    if (string.IsNullOrWhiteSpace(question))
+    {
+        Console.WriteLine("Question '': rejected");
+        return;
+    }
+
+    AgentResponse response = await agent.RunAsync(question);
+    Console.WriteLine($"Question: {question}");
+    Console.WriteLine($"Answer: {response.Text}");
+}
+
+static string DescribeChatProvider()
+{
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GROQ_API_KEY")))
+    {
+        return "Groq";
+    }
+
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
+    {
+        return "OpenAI";
+    }
+
+    return "Ollama";
+}
 
 static IChatClient CreateChatClient()
 {
@@ -98,10 +130,16 @@ dotnet run
 
 ## 6. Expected Output
 
-The framework line must contain `Microsoft.Agents.AI`. The answer varies and must be non-empty.
+The framework line must contain `Microsoft.Agents.AI`. The chat line must be `Groq`, `OpenAI`, or `Ollama`. Both answers vary and must be non-empty. Empty input must print:
+
+```text
+Question '': rejected
+```
 
 ## 7. Verification
 
 1. Confirm the framework assembly is printed.
-2. Confirm the answer is not empty.
-3. Confirm chat uses Groq, OpenAI, or Ollama.
+2. Confirm the chat provider is Groq, OpenAI, or Ollama.
+3. Confirm the `ORD-1001` answer is not empty.
+4. Confirm the `SKU-TEA` answer is not empty.
+5. Confirm empty input is rejected.

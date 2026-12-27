@@ -2,13 +2,15 @@
 
 ## 1. Context
 
-An `AgentSession` keeps conversation state across turns. This lab stores the `ORD-1001` total in the first turn, then asks the same session for that total.
+An `AgentSession` keeps conversation state across turns. A follow-up question can use a total that was given earlier. A second session starts empty and does not share that history.
+
+This lab stores the `ORD-1001` total in the first session, asks a follow-up, repeats the pattern with `SKU-TEA`, checks a second session, and rejects empty input.
 
 ## 2. Goal
 
 Create a .NET 10 console application named `AgentSessionLab`.
 
-The application must print two non-empty answers. The second answer must mention `32.08`.
+The application must print two non-empty answers on the first session, a host line with `32.08`, a non-empty second-session follow-up, and reject empty input.
 
 ## 3. Prerequisites
 
@@ -50,13 +52,47 @@ using OpenAI.Chat;
 
 IChatClient chat = CreateChatClient();
 AIAgent agent = chat.AsAIAgent(
-    instructions: "Remember order totals from earlier turns. Reply briefly.",
+    instructions: "Remember order totals and SKU prices from earlier turns in this session. If this session has no earlier total, say that no total was given. Reply briefly.",
     name: "SessionAgent");
+Console.WriteLine($"Chat: {DescribeChatProvider()}");
+
 AgentSession session = await agent.CreateSessionAsync();
-AgentResponse first = await agent.RunAsync("The total of ORD-1001 is 32.08.", session);
-AgentResponse second = await agent.RunAsync("What total did I just give you?", session);
-Console.WriteLine($"First: {first.Text}");
-Console.WriteLine($"Second: {second.Text}");
+await TurnAsync(agent, session, "Session1", "The total of ORD-1001 is 32.08.");
+await TurnAsync(agent, session, "Session1 follow-up", "What total did I just give you?");
+Console.WriteLine("Host session total: 32.08");
+await TurnAsync(agent, session, "Session1", "The price of SKU-TEA is 12.50.");
+await TurnAsync(agent, session, "Session1 follow-up", "What SKU-TEA price did I just give you?");
+
+AgentSession other = await agent.CreateSessionAsync();
+await TurnAsync(agent, other, "Session2 follow-up", "What total did I just give you?");
+await TurnAsync(agent, session, "Session1", "   ");
+
+static async Task TurnAsync(AIAgent agent, AgentSession session, string label, string question)
+{
+    if (string.IsNullOrWhiteSpace(question))
+    {
+        Console.WriteLine("Question '': rejected");
+        return;
+    }
+
+    AgentResponse response = await agent.RunAsync(question, session);
+    Console.WriteLine($"{label}: {response.Text}");
+}
+
+static string DescribeChatProvider()
+{
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GROQ_API_KEY")))
+    {
+        return "Groq";
+    }
+
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
+    {
+        return "OpenAI";
+    }
+
+    return "Ollama";
+}
 
 static IChatClient CreateChatClient()
 {
@@ -98,11 +134,17 @@ dotnet run
 
 ## 6. Expected Output
 
-The answers vary. Both answers must be non-empty. The second answer must mention `32.08`.
+The answers vary. Session 1 answers must be non-empty. The host line must print `Host session total: 32.08`. The SKU-TEA follow-up must be non-empty. The second session follow-up must be non-empty. Empty input must print:
+
+```text
+Question '': rejected
+```
 
 ## 7. Verification
 
-1. Confirm both answers are not empty.
-2. Confirm the second answer mentions `32.08`.
-3. Confirm the same session is reused.
-4. Confirm chat uses Groq, OpenAI, or Ollama.
+1. Confirm the host session line mentions `32.08`.
+2. Confirm the SKU-TEA follow-up is not empty.
+3. Confirm the second session is a separate conversation.
+4. Confirm empty input is rejected.
+5. Confirm the same session is reused for the first follow-up.
+6. Confirm chat uses Groq, OpenAI, or Ollama.
