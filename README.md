@@ -1,69 +1,87 @@
 # Module 12 – Microsoft Agent Framework
 
-This module builds Microsoft Agent Framework agents for Northwind order fulfilment. Warehouse and billing staff look up `ORD-1001` (total `32.08`, `SKU-TEA` `12.50`, `SKU-MUG` `7.08`, packed at `WH-NORTH`), route `HIGH` and `STANDARD` work, hand billing questions to a specialist, pause refunds for a person, and recover when `ORD-MISSING` fails.
+In Module 11, you built agents by hand. The **Microsoft Agent Framework** gives you the same parts ready to use: agents, sessions, tools with approval, and **workflows** that connect many steps.
 
-Labs use `AsAIAgent`, `RunAsync`, sessions, `StateBag`, sequential and concurrent workflows, executors, handoffs, `RequestPort`, and `WorkflowErrorEvent`. Each lab prints more than one variation and includes corner cases such as empty input, a second order question, a session follow-up, a state change, both `HIGH` and `STANDARD` routes, approved and rejected human decisions, and a missing-order failure.
+Each lab explains one part of the framework, shows it with a small example, and compares it with the way without it.
+
+| Part | Labs |
+|---|---|
+| One agent | 01 to 06 |
+| Workflows with several steps | 07 to 12 |
+| Everything together | 13 |
+
+## How each lab works
+
+Each lab is an **independent lesson about one topic**. It is not a part of a larger project, and you do not need code from any other lab. You can start with the lab that interests you.
+
+Every lab follows the same path:
+
+1. **Context** explains the idea in simple words, with an everyday comparison.
+2. Each step starts with a **Concept** box. You read *what* and *why* before you write code.
+3. You add **one small file per idea** and run only this part, for example `dotnet run -- 2`.
+4. You compare: **without and with** the concept, or several inputs with the same code.
+5. **Read the output** explains what you see, including mistakes that models make.
+6. **Verification** has checks, small experiments (**Try it**) and the key takeaways.
+
+> **Your output will look different.** Models do not always write the same words. The printed outputs come from real runs with the local model named below. Compare the *pattern*, not each word. Labs or parts that do not call a model are marked, and there your output should match.
 
 ## Learning objectives
 
-- Set up Microsoft Agent Framework on `IChatClient` in a .NET 10 project.
-- Create an agent, configure instructions, and register C# tools.
-- Keep conversation in an `AgentSession` and store host values in `StateBag`.
-- Compose sequential, parallel, and conditional workflows.
-- Hand work from a triage agent to a specialist.
-- Pause a workflow for human approval and print both approved and rejected outcomes.
-- Catch `WorkflowErrorEvent` when `ORD-MISSING` fails.
-- Build an order fulfilment workflow that succeeds for `ORD-1001` and fails for `ORD-MISSING`.
+- Create and configure agents.
+- Register tools, with rights and approval.
+- Keep conversations and data in sessions, also after a restart.
+- Build sequential, parallel and conditional workflows.
+- Hand a conversation over to another agent.
+- Pause a workflow for a person, and handle errors.
 
 ## Prerequisites
 
-- AI agent fundamentals from Module 11.
-- ASP.NET Core and dependency injection experience.
-- Docker Desktop running for Ollama chat labs and optional SQL Server order facts.
+- You know what an agent and a tool are (Module 11, Labs 01 to 04).
+- C# with `async`/`await`, records and lambda expressions.
 
-## Required software and technology
+## Setup
 
-- .NET 10 SDK
-- Git
-- Docker Desktop
-- Microsoft Agent Framework packages:
-  - `Microsoft.Agents.AI` 1.29.0
-  - `Microsoft.Agents.AI.OpenAI` 1.29.0
-  - `Microsoft.Agents.AI.Workflows` 1.29.0
-  - `Microsoft.Extensions.AI` 11.1.0
-  - `Microsoft.Extensions.AI.OpenAI` 11.1.0
-- Chat model fallback: Groq when `GROQ_API_KEY` is set, otherwise OpenAI when `OPENAI_API_KEY` is set, otherwise Ollama `llama3.2:1b`
-- Ollama container `learnpath-ollama` for local chat
-- Optional SQL Server container `learnpath-sql` (`sa` / `LearnPath!2026`, `TrustServerCertificate=True`) for live order facts. Labs fall back to in-memory Northwind facts when SQL Server is not running.
+You need the **.NET 10 SDK** and a chat model. The labs choose a provider in this order:
 
-Start local services before a chat lab:
+| Provider | Setting | Chat model |
+|---|---|---|
+| Groq (hosted) | `GROQ_API_KEY` | `openai/gpt-oss-20b` |
+| OpenAI (hosted) | `OPENAI_API_KEY` | `gpt-4.1-mini` |
+| Ollama (local, free) | nothing | `qwen2.5:3b` |
+
+For the local way, install Docker Desktop and run this once:
 
 ```powershell
-docker start learnpath-ollama
-docker start learnpath-sql
-$env:GROQ_API_KEY = "<your-groq-key>"
+docker run -d --name learnpath-ollama -p 11434:11434 ollama/ollama
+docker exec learnpath-ollama ollama pull qwen2.5:3b        # chat
 ```
 
-`docker start` works only after the container already exists. Never write a real API key into source or lab files.
+Later, `docker start learnpath-ollama` is enough.
+
+> **Small models make mistakes.** `qwen2.5:3b` is free and runs on a normal computer, but it sometimes chooses a wrong tool or calculates wrongly. The labs show such mistakes on purpose and explain how your program protects itself. A larger model makes fewer mistakes, but never none.
+
+Never write a real API key in a source file. Use environment variables or user secrets.
+
+The labs use `Microsoft.Agents.AI` 1.29.0 and `Microsoft.Agents.AI.Workflows` 1.29.0. Each lab contains the exact commands. All example data is in memory. You do not need a database.
 
 ## Labs
 
-1. [Setting Up Microsoft Agent Framework](Labs/01-Setting-Up-Microsoft-Agent-Framework.md) — framework assembly, two order questions, empty input rejected.
-2. [Creating Your First Agent](Labs/02-Creating-First-Agent.md) — `OrderAgent` answers `ORD-1001` and `SKU-MUG`, empty input rejected.
-3. [Implementing Agent Instructions and Configuration](Labs/03-Implementing-Agent-Instructions-And-Configuration.md) — two instruction sets, `32.08` required, empty input rejected.
-4. [Registering Tools with an Agent](Labs/04-Registering-Tools-With-An-Agent.md) — `GetOrderTotal` and `GetSkuPrice`, `ORD-MISSING`, empty input rejected.
-5. [Implementing Agent Sessions and Conversation Management](Labs/05-Implementing-Agent-Sessions-And-Conversation-Management.md) — session follow-up, second session isolation, empty input rejected.
-6. [Implementing Agent State Management](Labs/06-Implementing-Agent-State-Management.md) — write `ORD-1001` / `32.08`, change warehouse state, missing key, empty input rejected.
-7. [Creating Sequential Agent Workflows](Labs/07-Creating-Sequential-Agent-Workflows.md) — sequential lookup then confirm for two requests, empty input rejected.
-8. [Implementing Parallel Agent Execution](Labs/08-Implementing-Parallel-Agent-Execution.md) — warehouse and billing specialists in parallel for two reviews, empty input rejected.
-9. [Implementing Conditional Workflow Routing](Labs/09-Implementing-Conditional-Workflow-Routing.md) — `STANDARD` for `ORD-1001`, `HIGH` priority route, `ORD-MISSING`, empty input rejected.
-10. [Implementing Agent Handoffs](Labs/10-Implementing-Agent-Handoffs.md) — triage hands billing and a second total question to `billing-agent`, empty input rejected.
-11. [Implementing Human-in-the-Loop Workflows](Labs/11-Implementing-Human-In-The-Loop-Workflows.md) — one run prints approved and rejected refund outcomes without interactive stdin.
-12. [Implementing Workflow Error Handling](Labs/12-Implementing-Workflow-Error-Handling.md) — `ORD-1001` succeeds, `ORD-MISSING` prints `WorkflowError`, empty input rejected.
-13. [Building an Order Fulfilment Agent Workflow](Labs/13-Building-Order-Fulfilment-Agent-Workflow.md) — sequential fulfilment for `ORD-1001`, failure path for `ORD-MISSING`, empty input rejected.
+| Lab | The question it answers | What you compare |
+|---|---|---|
+| 1. [Setting Up Microsoft Agent Framework](Labs/01-Setting-Up-Microsoft-Agent-Framework.md) | What does the framework do for me? | By hand and with the framework |
+| 2. [Creating Your First Agent](Labs/02-Creating-First-Agent.md) | How do I create an agent? | Two agents, one question; without and with a session |
+| 3. [Implementing Agent Instructions and Configuration](Labs/03-Implementing-Agent-Instructions-And-Configuration.md) | How do I configure it? | Temperature, length, instructions; good and broken settings |
+| 4. [Registering Tools with an Agent](Labs/04-Registering-Tools-With-An-Agent.md) | How do I give it tools? | Without and with tools; yes and no |
+| 5. [Implementing Agent Sessions and Conversation Management](Labs/05-Implementing-Agent-Sessions-And-Conversation-Management.md) | How does a conversation continue? | New and same session; not loaded and loaded |
+| 6. [Implementing Agent State Management](Labs/06-Implementing-Agent-State-Management.md) | Where do I keep exact data? | Only text and state in C# |
+| 7. [Creating Sequential Agent Workflows](Labs/07-Creating-Sequential-Agent-Workflows.md) | How do I connect steps in a row? | C# steps and agents |
+| 8. [Implementing Parallel Agent Execution](Labs/08-Implementing-Parallel-Agent-Execution.md) | How do steps run at the same time? | One after the other and in parallel |
+| 9. [Implementing Conditional Workflow Routing](Labs/09-Implementing-Conditional-Workflow-Routing.md) | How does the workflow choose a way? | Rules and a model; known and unknown cases |
+| 10. [Implementing Agent Handoffs](Labs/10-Implementing-Agent-Handoffs.md) | How does another agent take over? | Without and with a handoff |
+| 11. [Implementing Human-in-the-Loop Workflows](Labs/11-Implementing-Human-In-The-Loop-Workflows.md) | How does a workflow wait for a person? | Yes, no and no answer |
+| 12. [Implementing Workflow Error Handling](Labs/12-Implementing-Workflow-Error-Handling.md) | What if a step fails? | Without and with a retry; stop and go on |
+| 13. [Building an Order Fulfilment Agent Workflow](Labs/13-Building-Order-Fulfilment-Agent-Workflow.md) | How do all the parts work together? | Good order, missing order, approval |
 
 ## Recommended learning sequence
 
-Follow the labs in the order listed above. Learn a single agent, tools, sessions, and state before you compose workflows. Run each lab once, then confirm the printed variations and corner cases in the verification section.
-
-Workflow-only labs 09, 11, and 12 stay deterministic and still print more than one route or outcome. Chat labs need Groq, OpenAI, or Ollama. Lab 04 and Lab 13 can read order facts from `learnpath-sql` when that container is running.
+Labs 01 to 06 are about one agent and are best done in order. Lab 07 is the basis for all workflow labs. After it, Labs 08 to 12 are independent. Lab 13 connects the ideas and is a good test of what you have learned.
